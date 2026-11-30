@@ -239,7 +239,7 @@ unsigned colnamespace, unsigned rownamespace, unsigned rimnamespace
      * such a table (verified empirically), so 1e-4 restores the
      * legacy effective acceptance. Documented deviation from strict
      * 1e-6 parity, see the orchestration record
-     * docs/d2.6-alignment.md. */
+     * alignment documentation. */
     Highs_setDoubleOptionValue(H, "primal_feasibility_tolerance", 1e-4);
     /* The legacy B&B LP (cspsolve.c) carries a dummy column 0 with
      * objective 1.0E+20 in every node LP. HiGHS's default
@@ -361,15 +361,17 @@ int JJnetopt (JJLPptr lp, int *netstatus_p, int *numnodes_p, int *numarcs_p, int
     *numarcs_p  = 0;
     *itcnt_p    = 0;
     int rc = JJ_net_solve(lp);
-    /* The net path keeps the legacy CPXnetopt contract at its call
-     * site (Cspnet.c): 0 for an optimal network, nonzero (1101) for
-     * anything else, including a solver error or a definitive
-     * infeasible/unbounded status, which the caller aborts on. */
-    if (rc != 0 || JJgetstat(lp) != JJ_OPTIMAL) {
-        *netstatus_p = 1101;
-        return *netstatus_p;
-    }
-    *netstatus_p = 0;
+    /* Legacy contract, identical in all legacy backends (CPLEX5
+     * CPXnetopt, CPLEX7 CPXdualopt, VSCIP SCIPlpiSolveDual): the return
+     * value and netstatus_p are the solver CALL result, 0 when the solve
+     * ran to a definitive model status (optimal, infeasible, unbounded,
+     * limits) and nonzero only when the call itself failed. The model
+     * status is separate and is read through JJgetstat. Callers must not
+     * abort on a definitively infeasible network: legacy tau-ARGUS
+     * completes runs whose protection-level network LP is infeasible
+     * (INSEE datatest1), so a definitive infeasible status must not be
+     * turned into a failure here. */
+    *netstatus_p = (rc != 0) ? 1101 : 0;
     return *netstatus_p;
 }
 
@@ -748,8 +750,41 @@ int JJaddrows (JJLPptr lp, int ccnt, int rcnt, int nzcnt, double *rhs, char *sen
         else if (sense[i] == 'G') { lo[i] = rhs[i]; hi[i] = JJ_HIGHS_INF; }
         else { lo[i] = rhs[i]; hi[i] = rhs[i]; }
     }
-    HighsInt st = Highs_addRows(lp, rcnt, lo, hi, nzcnt, rmatbeg, rmatind, rmatval);
-    free(lo); free(hi);
+    /* Legacy addrows contract (CPLEX 7.5 CPXaddrows, the backend legacy
+     * tau-ARGUS ran on): duplicate column indices within a row are
+     * accepted and summed. The cut generators in cspsolve.c can emit
+     * such rows (a datatest1 batch produced a row with duplicate index
+     * 573). HiGHS rejects duplicate entries in Highs_addRows with
+     * kHighsStatusError, so the adapter merges duplicates itself. */
+    int* mbeg = (int*)malloc(rcnt * sizeof(int));
+    int* mind = (int*)malloc((nzcnt > 0 ? nzcnt : 1) * sizeof(int));
+    double* mval = (double*)malloc((nzcnt > 0 ? nzcnt : 1) * sizeof(double));
+    if (!mbeg || !mind || !mval) {
+        std::cout << " ERROR: out of memory merging duplicate row entries" << std::endl;
+        free(lo); free(hi); free(mbeg); free(mind); free(mval);
+        return 1;
+    }
+    int newnz = 0;
+    for (int i = 0; i < rcnt; i++) {
+        int begin = rmatbeg[i];
+        int end = (i + 1 < rcnt) ? rmatbeg[i + 1] : nzcnt;
+        mbeg[i] = newnz;
+        for (int k = begin; k < end; k++) {
+            int found = -1;
+            for (int q = mbeg[i]; q < newnz; q++) {
+                if (mind[q] == rmatind[k]) { found = q; break; }
+            }
+            if (found >= 0)
+                mval[found] += rmatval[k];
+            else {
+                mind[newnz] = rmatind[k];
+                mval[newnz] = rmatval[k];
+                newnz++;
+            }
+        }
+    }
+    HighsInt st = Highs_addRows(lp, rcnt, lo, hi, newnz, mbeg, mind, mval);
+    free(lo); free(hi); free(mbeg); free(mind); free(mval);
     return (st != kHighsStatusOk) ? 1 : 0;
 }
 

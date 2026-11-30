@@ -9,7 +9,7 @@
 // effectively accepted these models; HiGHS at 1e-6 rejects them and
 // the run fails at the first separator level, so the adapter runs at
 // 1e-4 to restore the legacy effective acceptance (documented
-// deviation, orchestration docs/d2.6-alignment.md).
+// deviation, see alignment documentation).
 //
 // The values below are a real failing dump (sdcnet.lp from a modular
 // batch on HiGHS 1.15.1): the c1 implied by rows r0 and r3 differs by

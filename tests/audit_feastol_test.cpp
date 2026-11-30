@@ -7,7 +7,7 @@
 // HiGHS at its 1e-6 default declares the audit LP infeasible and the
 // whole audit aborts (rc -1) on tables the legacy audit accepted, so
 // the audit runs at 1e-4 to restore the legacy effective acceptance
-// (documented deviation, orchestration docs/d2.6-alignment.md).
+// (documented deviation, see alignment documentation).
 //
 // The numbers below mirror a real failing dump (sdcnet.lp from a
 // modular batch on HiGHS 1.15.1): the implied value of the suppressed

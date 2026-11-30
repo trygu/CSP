@@ -6,7 +6,7 @@
 // 1e-6). JJloadprob sets 1e-4 for the data-valued models (the B&B
 // node LP and the capacity-separator network LP, whose redundant
 // relations are inconsistent by ~1e-6 on real tables; documented
-// deviation, orchestration docs/d2.6-alignment.md). On the
+// deviation, see alignment documentation). On the
 // protection LP that loose tolerance is actively harmful: a forced
 // protection flow below 1e-4 is accepted as a plain violation of the
 // balance rows, the LP reports optimal with objective 0, no flow is

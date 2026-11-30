@@ -354,7 +354,7 @@ int TauAuditJj(const char *jjfile,
        tables and aborts the whole audit; 1e-4 restores the legacy
        effective acceptance. Same value as the JJ adapter in
        Jjsolver.c; documented deviation, see the orchestration record
-       docs/d2.6-alignment.md. */
+       docs/alignment documentation. */
     Highs_setDoubleOptionValue(h, "primal_feasibility_tolerance", 1e-4);
 #ifdef TAUARGUS_MAX_THREADS
     Highs_setIntOptionValue(h, "threads", TAUARGUS_MAX_THREADS);
