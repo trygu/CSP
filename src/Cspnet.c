@@ -477,7 +477,7 @@ double    protection_level(VARIABLE *var,int goal,int *nvar,VARIABLE **lvar,doub
 		return opt;
     }
 
-    if ( JJnetopt(Nlp,&netstatus,&netnodes,&netarcs,&netiter) ){
+    if ( JJnetopt(Nlp,&netstatus,&netnodes,&netarcs,&netiter) ){        
         std::cout << " it was not possible to solve with NETOPT " << std::endl;
         JJlpwrite(Nlp,netlpname);
         CSPexit(EXIT_LPSOLVER); //exit(1);
@@ -490,27 +490,10 @@ double    protection_level(VARIABLE *var,int goal,int *nvar,VARIABLE **lvar,doub
              netstatus,netnodes,netarcs,netiter,JJgetmar(Nlp),JJgetmac(Nlp));
     }
 */
-    if ( JJdualopt(Nlp) ){
+    if ( JJdualopt(Nlp) ){        
         std::cout << " it was not possible to solve with dualopt " << std::endl;
         JJlpwrite(Nlp,netlpname);
         CSPexit(EXIT_LPSOLVER); //exit(1);
-    }
-
-    /* A definitively infeasible (or unbounded) attacker problem has no
-       primal/dual solution to read back. The legacy CPLEX backend left
-       such a model in its "optimal infeasible" state (JJ_OPTIMAL_INFEAS)
-       and the callers reacted to the protection level being violated;
-       reading a solution that does not exist here would copy
-       uninitialized memory into the cut coefficients / primal and
-       corrupt the search. Report the level as violated (the cell cannot
-       be moved to the required distance), expose no cut variables, and
-       leave the primal at the nominal values. */
-    if( JJgetstat(Nlp)==JJ_INFEASIBLE || JJgetstat(Nlp)==JJ_UNBOUNDED ){
-        if( nvar ) *nvar = 0;
-        if( primal )
-            for( k=0;k<Rncells;k++ ) primal[k] = columns[k].nominal;
-        JJchgcoef(Nlp,-1,num,0.0);
-        return( goal<0 ? -var->nominal : var->nominal );
     }
 
 #ifdef STAMP
@@ -520,7 +503,7 @@ double    protection_level(VARIABLE *var,int goal,int *nvar,VARIABLE **lvar,doub
         JJlpwrite(Nlp,netlpname);
         CSPexit(EXIT_ERROR); //exit(1);
     }
-#endif    
+#endif
     mar = JJgetmar(Nlp);    // Number of rows (constraints)
     mac = JJgetmac(Nlp);    // Number de colums (variable)
     JJgetobjval(Nlp,&opt);  // Value of obj. solution (opt)

@@ -72,18 +72,32 @@ int preprocessing()
 #ifdef STAMP
             if(l%1000==0) std::cout << " " << l;
 #endif
-            if( protection_level(pro->sen->var,pro->sense,&nvar,xvar,cvar,primal,'C') < pro->sense * pro->sen->var->nominal + pro->level-ZERO ){
+            double ret = protection_level(pro->sen->var,pro->sense,&nvar,xvar,cvar,primal,'C');
+            if( ret < pro->sense * pro->sen->var->nominal + pro->level-ZERO ){
 
-                if( nvar==0 ) break;
-                                    
-                pro->study = 0;
+                if( nvar==0 ){
+                    /* The attacker LP for this level is infeasible, so
+                       no capacity cut can be derived from its duals.
+                       Legacy CPLEX returned (uninitialized) duals for
+                       such a model and preprocessing continued with a
+                       garbage cut, which is what kept these runs
+                       alive (trygu/rtauargus.native#55, freq-1 cell
+                       with a lower bound of zero). Skip the level
+                       instead of abandoning the whole preprocess:
+                       the capacity separator re-checks protection on
+                       the final candidates. */
+                    pro->study = 0;
+                }
+                else {
+                    pro->study = 0;
 
-                con = capacity_constraint(nvar,xvar,cvar,pro->sen->var,pro->level);
+                    con = capacity_constraint(nvar,xvar,cvar,pro->sen->var,pro->level);
 
-                if( !new_row(con) ) remove_row( con );
-                else{
-                    rows[nrows-1]->stat = FIX_LB;
-                    rows[nrows-1]->lp   = -1;
+                    if( !new_row(con) ) remove_row( con );
+                    else{
+                        rows[nrows-1]->stat = FIX_LB;
+                        rows[nrows-1]->lp   = -1;
+                    }
                 }
 
             } else
