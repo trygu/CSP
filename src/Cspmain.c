@@ -119,6 +119,32 @@ static int    CSPnsums;     /* original total number of sums      */
 static double bestLB;       /* for saving the best lower bound    */
 static int TIMELIMITED = 0; /* 1 iff the last optimize ended on the time limit */
 
+/* Test-only seeding for solution_guard_test and sort_total_order_test.
+ * The state these tests need (better/nbetter/upperb/bestLB/oldcellname,
+ * INF, Rncells/Rnsums/nsensitive for write_heu, and the columns array
+ * sort_cells reads) lives in Cspmain.c as statics, or as data symbols
+ * a Windows DLL test binary cannot address, so it is seeded through
+ * this setter, matching the JJtest_seedCutPool pattern above. */
+void JJtest_seedSolutionState(int nbetter_, int upperb_, double bestLB_,
+                              VARIABLE **better_cells, int *oldcellname_map,
+                              double inf, int rncells, int rnsums)
+{
+    nbetter = nbetter_;
+    better = better_cells;
+    upperb = upperb_;
+    bestLB = bestLB_;
+    oldcellname = oldcellname_map;
+    INF = inf;
+    Rncells = rncells;
+    Rnsums = rnsums;
+    nsensitive = 0;
+}
+
+void JJtest_seedColumns(VARIABLE *cols)
+{
+    columns = cols;
+}
+
 /* Test-only seeding for timelimit_flag_test: the flag lives in this
  * translation unit, so the reset discipline is seeded directly. */
 void JJtest_setTimeLimited(int value)
@@ -1236,6 +1262,11 @@ int sort_cols(const void*p,const void*q/*VARIABLE **p,VARIABLE **q*/)
     cq = (*(VARIABLE **)q)->weight;
     if( cp<cq ) return(-1);
     if( cp>cq ) return(1);
+    /* The tie-break on the cell index makes the comparator a total
+     * order, so glibc and MinGW qsort cannot disagree on the order of
+     * equal-weight columns. */
+    if( (*(VARIABLE **)p)->index < (*(VARIABLE **)q)->index ) return(-1);
+    if( (*(VARIABLE **)p)->index > (*(VARIABLE **)q)->index ) return(+1);
     return(0);
 }
 
@@ -1363,7 +1394,14 @@ int PPCSPsolution(int *lowerb_,int *upperb_,char *status_)
         for(k=0;k<nbetter;k++)
             if( !better[k]->sensitive )
                 status_[ oldcellname[better[k]->index] ] = 'm';
-        if( upperb==INF )
+        /* No incumbent may not dereference better[0]: when the time
+         * limit fires (or the initial heuristic finds nothing) before
+         * any feasible solution exists, nbetter == 0 and better[0] is
+         * uninitialized, so the old code marked a garbage cell 'x',
+         * which hitas then reports as an x-status error. With no
+         * incumbent, leave the status array untouched; hitas consumes
+         * the empty statuses as "nothing to update". */
+        if( upperb==INF && nbetter>0 )
                 status_[ oldcellname[better[0]->index] ] = 'x';
     }
     write_heu(fheuristi);
