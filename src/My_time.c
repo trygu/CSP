@@ -2,7 +2,7 @@
  *                                                         *
  *   cputime.c                          J.J.Salazar        *
  *                                                         *
- *   Different functions for getting CPU time since        *
+ *   Different functions for getting time since            *
  *   the program start for different computers with        *
  *   different C compilers:                                *
  *                                                         *
@@ -13,22 +13,56 @@
  *      ULTRIX     for DEC Station with ULTRIX             *
  *      VAX        for DEC Station with VMS                *
  *                                                         *
- *   float seconds(void)     return the CPU time           *
- *   float elapsed(void)     return the elapsed time       *
+ *   float seconds(void)     return monotonic wall time    *
+ *                           since the first call          *
+ *   float elapsed(void)     return monotonic wall time    *
+ *                           since the first call          *
+ *                                                         *
+ *   Deliberate deviation from the legacy POSIX semantics: *
+ *   the portable clock is monotonic WALL time, not        *
+ *   process CPU time. Legacy tau-ARGUS enforced its       *
+ *   max-time limit with clock(), which is process CPU     *
+ *   time on POSIX but wall time on Windows, so the same   *
+ *   "max time in minutes" parameter meant a CPU budget    *
+ *   on Linux and a wall budget on Windows                 *
+ *   (trygu/rtauargus.native#60). The documented parameter *
+ *   meaning is wall minutes (and legacy Windows already   *
+ *   behaved that way), so the port standardizes on wall   *
+ *   time on every platform. The dead legacy #ifdef        *
+ *   branches below are preserved as-is.                   *
  *                                                         *
  ***********************************************************/
 
 #include <time.h>
 
 
-#ifdef MICROSOFT2
+#if defined(MICROSOFT2) || defined(_WIN32) || defined(__WIN32__) || defined(__CYGWIN__)
+/* Active branch for the Windows builds (csp/CMakeLists.txt defines
+ * MICROSOFT2 for WIN32). Monotonic wall time through the performance
+ * counter; the anchored epoch keeps the returned magnitude at the
+ * legacy "time since program start" scale, so float precision stays
+ * well below the second scale the MAX_TIME checks compare at. */
+#include <windows.h>
+    static double anchored_seconds(void)
+    {
+        static const double start = []() {
+            LARGE_INTEGER f, c;
+            QueryPerformanceFrequency(&f);
+            QueryPerformanceCounter(&c);
+            return (double) c.QuadPart / (double) f.QuadPart;
+        }();
+        LARGE_INTEGER f, c;
+        QueryPerformanceFrequency(&f);
+        QueryPerformanceCounter(&c);
+        return( (double) c.QuadPart / (double) f.QuadPart - start );
+    }
     float seconds(void)
     {
-         return( (float)clock()/CLOCKS_PER_SEC );
+         return( (float)anchored_seconds() );
     }
     float elapsed()
     {
-         return( (float)clock()/CLOCKS_PER_SEC );
+         return( (float)anchored_seconds() );
     }
 #endif
 
@@ -130,17 +164,33 @@
     }
 #endif
 
-/* Portable fallback for modern compilers (MinGW, macOS, Linux, etc.) where
- * none of the legacy platform macros above is defined. */
-#if !defined(MICROSOFT2) && !defined(WATCOM) && !defined(BORLAND) && \
+/* Portable fallback for modern compilers (macOS, Linux, etc.) where
+ * none of the legacy platform macros above is defined. Monotonic wall
+ * time through CLOCK_MONOTONIC; the anchored epoch keeps the returned
+ * magnitude at the legacy "time since program start" scale. The
+ * Windows branch above covers the _WIN32 toolchains, including MinGW
+ * with MICROSOFT2 undefined. */
+#if !defined(MICROSOFT2) && !defined(_WIN32) && !defined(__WIN32__) && \
+    !defined(__CYGWIN__) && !defined(WATCOM) && !defined(BORLAND) && \
     !defined(HPUX) && !defined(SUN) && !defined(ULTRIX) && !defined(VAX)
+    static double anchored_seconds(void)
+    {
+        static const double start = []() {
+            struct timespec ts;
+            clock_gettime(CLOCK_MONOTONIC, &ts);
+            return (double) ts.tv_sec + 1e-9 * (double) ts.tv_nsec;
+        }();
+        struct timespec ts;
+        clock_gettime(CLOCK_MONOTONIC, &ts);
+        return( (double) ts.tv_sec + 1e-9 * (double) ts.tv_nsec - start );
+    }
     float seconds(void)
     {
-         return( (float)clock()/CLOCKS_PER_SEC );
+         return( (float)anchored_seconds() );
     }
     float elapsed()
     {
-         return( (float)clock()/CLOCKS_PER_SEC );
+         return( (float)anchored_seconds() );
     }
 #endif
 
