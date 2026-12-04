@@ -87,6 +87,7 @@ int JJtest_cutPoolRows(void)
 {
     return nrows;
 }
+
 #endif
 
 /*  PROTOTYPES OF FUNCTIONS  */
@@ -116,6 +117,14 @@ static int    CSPcells;     /* original total number of cells     */
 static int    CSPnsums;     /* original total number of sums      */
 
 static double bestLB;       /* for saving the best lower bound    */
+static int TIMELIMITED = 0; /* 1 iff the last optimize ended on the time limit */
+
+/* Test-only seeding for timelimit_flag_test: the flag lives in this
+ * translation unit, so the reset discipline is seeded directly. */
+void JJtest_setTimeLimited(int value)
+{
+    TIMELIMITED = value;
+}
 /*  FUNCTIONS  */
 void    PPCSPSetFileNames(const char*);
 void    PPCSPFreeFileNames();
@@ -201,6 +210,7 @@ int     CSPrelbounds(int nlist,int *list,double *ub,double *lb,char type){ retur
 #define JJFEASTOL       111
 #define JJOPTTOL        112
 #define JJMAXTIME	113
+#define JJTIMELIMITED	114
 
 void PPCSPSetFileNames(const char* dir)
 {
@@ -349,6 +359,8 @@ int PPCSPGetIntegerConstant(const int ConstName)
             return MAX_CUTS_POOL;
         case JJMAXCUTSITER:
             return MAX_CUTS_ITER;
+		case JJTIMELIMITED:
+			return TIMELIMITED;
 		default:
 			std::cout << "Unknown constant " << ConstName << std::endl;
 			return -9;
@@ -373,6 +385,12 @@ int  PPCSPoptimize(IProgressListener* ProgressListener)
     t0=seconds();
     tstart=t0;
     
+    /* A run starts by forgetting whether a previous run ended on the
+       time limit; the flag is only set again by an exit on this run's
+       own limit. Cleared before the load check so the reset is
+       observable for any run outcome. */
+    TIMELIMITED = 0;
+
     /* The problem load (a separate call) may have failed; do not run
        the optimizer on a broken problem. */
     if (CSPerror()){
@@ -507,7 +525,12 @@ int  PPCSPoptimize(IProgressListener* ProgressListener)
            user omits MaxComputingTime (OPT(TabNo)). The legacy host
            always supplied a positive value, so the bare check below
            fired immediately for an unlimited run. */
-        if( CSPerror() || (MAX_TIME > 0.0 && seconds()-t0 > MAX_TIME) ){
+        if( CSPerror() ){
+            unload_lp();
+            goto OUT;
+        }
+        if( MAX_TIME > 0.0 && seconds()-t0 > MAX_TIME ){
+            TIMELIMITED = 1;
             unload_lp();
             goto OUT;
         }
@@ -525,7 +548,12 @@ int  PPCSPoptimize(IProgressListener* ProgressListener)
         ntail = 0;
         while( ceil(lowerb-ZERO) < upperb-ZERO ) {
 
-            if( CSPerror() || (MAX_TIME > 0.0 && seconds()-t0 > MAX_TIME) ){
+            if( CSPerror() ){
+                unload_lp();
+                goto OUT;
+            }
+            if( MAX_TIME > 0.0 && seconds()-t0 > MAX_TIME ){
+                TIMELIMITED = 1;
                 unload_lp();
                 goto OUT;
             }
@@ -613,6 +641,7 @@ JUMP:
                 }
                 else
                 {
+                    TIMELIMITED = 1;
                     unload_lp();
                     goto OUT;
                 }
@@ -687,8 +716,10 @@ int PPCSPloadprob(int nsums_,double *rhs_,int ncells_,double *data_,int  *weight
 
 {
     /* A load starts a new run: any error recorded by a previous run
-       must not leak into this one. */
+       must not leak into this one. The time-limit status is likewise
+       per run: it describes the optimize that follows this load. */
     CSPclearerror();
+    TIMELIMITED = 0;
     int      h,k,l,nz,nl,np;
     VARIABLE *col;
     struct   CELDA *c;
