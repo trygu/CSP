@@ -384,6 +384,11 @@ int sort_var(const void *p, const void *q/*VARIABLE **p,VARIABLE **q*/)
     cq = (*(VARIABLE **)q)->weight;
     if( cp<cq ) return(1);
     if( cp>cq ) return(-1);
+    /* The tie-break on the cell index makes the comparator a total
+     * order, so glibc and MinGW qsort cannot disagree on the order of
+     * branching candidates that tie on both |val-0.5| and weight. */
+    if( (*(VARIABLE **)p)->index < (*(VARIABLE **)q)->index ) return(-1);
+    if( (*(VARIABLE **)p)->index > (*(VARIABLE **)q)->index ) return(+1);
     return(0);
 }
 

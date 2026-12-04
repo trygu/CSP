@@ -153,6 +153,14 @@ int sort_pl(const void *p,const void *q/*PROT_LEVEL *p,PROT_LEVEL *q*/)
 {
     if( ((PROT_LEVEL *)p)->level < ((PROT_LEVEL *)q)->level ) return(-1);
     if( ((PROT_LEVEL *)p)->level > ((PROT_LEVEL *)q)->level ) return(+1);
+    /* The tie-break on the sensitive-cell index and sense makes the
+     * comparator a total order, so glibc and MinGW qsort cannot
+     * disagree on the order of equal-level entries (both (index,sense)
+     * pairs are unique per created entry). */
+    if( ((PROT_LEVEL *)p)->sen->var->index < ((PROT_LEVEL *)q)->sen->var->index ) return(-1);
+    if( ((PROT_LEVEL *)p)->sen->var->index > ((PROT_LEVEL *)q)->sen->var->index ) return(+1);
+    if( ((PROT_LEVEL *)p)->sense < ((PROT_LEVEL *)q)->sense ) return(-1);
+    if( ((PROT_LEVEL *)p)->sense > ((PROT_LEVEL *)q)->sense ) return(+1);
     return(0);
 }
 

@@ -752,6 +752,11 @@ int sort_cells(const void *p, const void *q/*int *p,int *q*/)
     cq = columns[*(int *)q].weight;
     if( cp>cq ) return(-1);
     if( cp<cq ) return(1);
+    /* The tie-break on the cell index (the list element itself) makes
+     * the comparator a total order, so glibc and MinGW qsort cannot
+     * disagree on the order of equal-weight cells. */
+    if( *(int *)p < *(int *)q ) return(-1);
+    if( *(int *)p > *(int *)q ) return(+1);
     return(0);
 }
 static void potential_innecesary(int    *nlist,int    *list)

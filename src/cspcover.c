@@ -299,6 +299,11 @@ int sort_item(const void * i, const void *j/*ITEM *i,ITEM *j*/)
 
   if(vi<vj) return(1);
   if(vi>vj) return(-1);
+  /* The tie-break on the item's cell index makes the comparator a
+   * total order, so glibc and MinGW qsort cannot disagree on the order
+   * of equal-ratio items. */
+  if( ((ITEM *)i)->var->index < ((ITEM *)j)->var->index ) return(-1);
+  if( ((ITEM *)i)->var->index > ((ITEM *)j)->var->index ) return(+1);
   return(0);
 }
 
