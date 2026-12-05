@@ -192,6 +192,12 @@ if(TAUARGUS_CSP_BUILD_TESTS)
     add_executable(csp_solution_guard_tests tests/solution_guard_test.cpp)
     target_link_libraries(csp_solution_guard_tests PRIVATE tauargus_csp)
     add_test(NAME solution_guard COMMAND csp_solution_guard_tests)
+    add_executable(csp_tie_break_flow_tests tests/tie_break_flow_test.cpp)
+    target_link_libraries(csp_tie_break_flow_tests PRIVATE tauargus_csp)
+    target_include_directories(csp_tie_break_flow_tests
+        PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}/../hitas/src)
+    add_test(NAME tie_break_flow COMMAND csp_tie_break_flow_tests)
+    set_tests_properties(tie_break_flow PROPERTIES TIMEOUT 60)
     add_executable(csp_my_time_tests tests/my_time_test.cpp)
     target_link_libraries(csp_my_time_tests PRIVATE tauargus_csp)
     # std::this_thread::sleep_for needs pthreads on glibc < 2.34.
